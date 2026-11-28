@@ -1,0 +1,182 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<title>devicetrace demo</title>
+<style>
+  body {
+    font-family: -apple-system, Segoe UI, Roboto, sans-serif;
+    max-width: 760px;
+    margin: 40px auto;
+    padding: 0 20px;
+    background: #0f0d17;
+    color: #e6e1f0;
+  }
+  h1 { color: #c9a8f6; }
+  h2 { color: #c9a8f6; font-size: 16px; margin-top: 32px; }
+  .card {
+    background: #1b1728;
+    border: 1px solid #2c2440;
+    border-radius: 10px;
+    padding: 20px;
+    margin: 16px 0;
+  }
+  .label { color: #9c8fc4; font-size: 13px; text-transform: uppercase; letter-spacing: 0.05em; }
+  .value { font-family: monospace; font-size: 14px; word-break: break-all; margin-top: 4px; white-space: pre-wrap; }
+  button {
+    background: #4b2785;
+    color: white;
+    border: none;
+    padding: 10px 18px;
+    border-radius: 6px;
+    cursor: pointer;
+    font-size: 14px;
+    margin-right: 8px;
+  }
+  button:hover { background: #5e3399; }
+  input {
+    background: #0f0d17;
+    border: 1px solid #2c2440;
+    color: #e6e1f0;
+    padding: 9px 12px;
+    border-radius: 6px;
+    font-size: 14px;
+    margin-right: 8px;
+  }
+</style>
+</head>
+<body>
+
+<h1>devicetrace</h1>
+<p>A device fingerprinting microservice with multi-user-per-device tracking.</p>
+
+<h2>1. Identify this device</h2>
+<button onclick="runIdentify()">Identify this device</button>
+<div class="card">
+  <div class="label">Response</div>
+  <div class="value" id="identifyOutput">Click the button above ⬆️</div>
+</div>
+
+<h2>2. Do something as an anonymous visitor</h2>
+<input type="text" id="actionInput" value="viewed_product" />
+<button onclick="runActivity()">Record this activity</button>
+<div class="card">
+  <div class="label">Response</div>
+  <div class="value" id="activityOutput">Identify the device first, then record a few actions here.</div>
+</div>
+
+<h2>3. Sign up or log in (link a user to this device)</h2>
+<input type="text" id="userIdInput" placeholder="e.g. user_42" />
+<button onclick="runLinkUser()">Link this user to current device</button>
+<div class="card">
+  <div class="label">Response</div>
+  <div class="value" id="linkOutput">Link a user after recording some activity above.</div>
+</div>
+
+<h2>4. What can be credited to this user?</h2>
+<button onclick="runUserHistory()">Show history for the user above</button>
+<div class="card">
+  <div class="label">Timeline across the user's devices</div>
+  <div class="value" id="historyOutput">Activity from before signup shows up labelled anonymous_before_signup.</div>
+</div>
+
+<h2>5. All known devices</h2>
+<button onclick="runListDevices()">Refresh device list</button>
+<div class="card">
+  <div class="label">All devices seen by this server</div>
+  <div class="value" id="devicesOutput">Click refresh.</div>
+</div>
+
+<script src="/fingerprintCollector.js"></script>
+<script>
+  // JSON for display only: very long strings (the canvas image data) are
+  // shortened so the boxes stay readable. The API itself returns them in full.
+  function pretty(value) {
+    return JSON.stringify(
+      value,
+      (key, v) =>
+        typeof v === 'string' && v.length > 80 ? v.slice(0, 40) + '… (' + v.length + ' chars)' : v,
+      2
+    );
+  }
+
+  async function runIdentify() {
+    const output = document.getElementById('identifyOutput');
+    output.textContent = 'Sending request...';
+    try {
+      const result = await identifyThisDevice();
+      output.textContent = pretty(result);
+    } catch (err) {
+      output.textContent = 'Error: ' + err.message;
+    }
+  }
+
+  async function runActivity() {
+    const output = document.getElementById('activityOutput');
+    const action = document.getElementById('actionInput').value.trim();
+    if (!action) {
+      output.textContent = 'Enter an action name first.';
+      return;
+    }
+    output.textContent = 'Sending request...';
+    try {
+      const result = await recordActivityOnThisDevice(action);
+      output.textContent = pretty(result);
+    } catch (err) {
+      output.textContent = 'Error: ' + err.message;
+    }
+  }
+
+  async function runUserHistory() {
+    const output = document.getElementById('historyOutput');
+    const userId = document.getElementById('userIdInput').value.trim();
+    if (!userId) {
+      output.textContent = 'Enter a user id in step 3 first.';
+      return;
+    }
+    output.textContent = 'Loading...';
+    try {
+      const response = await fetch('/api/users/' + encodeURIComponent(userId) + '/history');
+      const history = await response.json();
+      if (!response.ok) throw new Error(history.error || 'Request failed');
+      // Print the timeline as short lines so it's readable at a glance
+      const lines = history.events.map(
+        (e) => `${e.at}  ${(e.action || e.type).padEnd(16)} ${e.attribution}`
+      );
+      output.textContent = lines.join('\n') + '\n\nsummary: ' + JSON.stringify(history.summary);
+    } catch (err) {
+      output.textContent = 'Error: ' + err.message;
+    }
+  }
+
+  async function runLinkUser() {
+    const output = document.getElementById('linkOutput');
+    const userId = document.getElementById('userIdInput').value.trim();
+    if (!userId) {
+      output.textContent = 'Enter a user id first.';
+      return;
+    }
+    output.textContent = 'Sending request...';
+    try {
+      const result = await linkCurrentDeviceToUser(userId);
+      output.textContent = pretty(result);
+    } catch (err) {
+      output.textContent = 'Error: ' + err.message;
+    }
+  }
+
+  async function runListDevices() {
+    const output = document.getElementById('devicesOutput');
+    output.textContent = 'Loading...';
+    try {
+      const response = await fetch('/api/devices');
+      const devices = await response.json();
+      output.textContent = pretty(devices);
+    } catch (err) {
+      output.textContent = 'Error: ' + err.message;
+    }
+  }
+</script>
+
+</body>
+</html>

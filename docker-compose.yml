@@ -1,0 +1,14 @@
+# Runs Redis locally with one command:  docker compose up -d redis
+# Host port is 6380 (not 6379) so it does not clash with another local Redis.
+services:
+  redis:
+    image: redis:7-alpine
+    ports:
+      - "6380:6379"
+    # appendonly = write every change to disk, so data survives a Redis restart
+    command: ["redis-server", "--appendonly", "yes"]
+    volumes:
+      - redis-data:/data
+
+volumes:
+  redis-data:

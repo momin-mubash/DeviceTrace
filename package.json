@@ -1,0 +1,15 @@
+{
+  "name": "devicetrace",
+  "version": "0.1.0",
+  "description": "Device fingerprinting service that links user accounts to devices and credits pre-signup activity to them.",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js",
+    "dev": "node --watch server.js",
+    "test": "node --test"
+  },
+  "dependencies": {
+    "express": "^4.19.2",
+    "redis": "^6.3.1"
+  }
+}
